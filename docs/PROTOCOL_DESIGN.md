@@ -69,7 +69,7 @@ On the Bone, the protocol library runs in a dedicated link thread or event loop 
 
 | **Service**              | **Local interface**                                   | **Robot link responsibility**                                                                          |
 |--------------------------|-------------------------------------------------------|--------------------------------------------------------------------------------------------------------|
-| robot-linkd              | Unix domain socket at /run/robot-link/robot-link.sock | TCP lifecycle, session negotiation, subscriptions, permissions, correlation, queues, and diagnostics   |
+| robot-linkd              | Unix domain socket at /run/robot-link/pi.sock           | TCP lifecycle, session negotiation, subscriptions, permissions, correlation, queues, and diagnostics   |
 | hailo-tracker            | Python robot_link client                              | Publish target tracks and events; subscribe to tracker configuration or snapshot requests when enabled |
 | Web and operator UI      | Python or Node robot_link client                      | Subscribe to robot status and send permitted operator requests                                         |
 | Speech and audio         | Python robot_link client                              | Consume SPEAK and PLAY_SOUND; publish completion or failure                                            |
@@ -284,6 +284,7 @@ Transport delivery is not application acceptance. ACK means that the receiver va
 | 0x0201 | ESTOP               | Either direction request. Requests safe stop; Bone owns final safety action.                                                       |
 | 0x0202 | ESTOP_CLEAR_REQUEST | Pi to Bone request. Request only; Bone validates local conditions and policy.                                                      |
 | 0x0203 | MOTOR_STATUS        | Bone to Pi event. Motor controller state and faults.                                                                               |
+| 0x0204 | DRIVE_STATUS        | Bone to Pi event. Whether the Bone is applying Pi drive commands: `{"state","gate","applying"}`, state one of applying, no command, stick, gate closed, disarmed, balance_bot down, no telemetry. Sent on change and at least once a second; silence over 3 s means unknown. |
 | 0x0300 | IMU_DATA            | Bone to Pi event. Selected raw or filtered IMU sample.                                                                             |
 | 0x0301 | ENCODER_DATA        | Bone to Pi event. Positions, velocities, counts, and sample time.                                                                  |
 | 0x0400 | BATTERY_STATUS      | Bone to Pi event. Voltage, current, estimate, warning, and cutoff state.                                                           |
@@ -517,7 +518,7 @@ These choices do not change the architecture, but they must be resolved before c
 | **Decision**            | **Recommended starting point**                                                                              |
 |-------------------------|-------------------------------------------------------------------------------------------------------------|
 | Exact RNDIS addresses   | Use the addresses already assigned on the robot and expose them in service configuration.                   |
-| Local IPC payload       | Start with length prefixed typed messages over a Unix domain socket and reuse the central message registry. |
+| Local IPC payload       | Implemented first as newline-delimited JSON ops on /run/robot-link/pi.sock (`drive`, unanswered; `status`, answered). The Bone has the same shape on bone.sock. Typed registry messages remain the target. |
 | Payload schema source   | Use a small YAML registry plus hand reviewed generated encoders and decoders.                               |
 | Maximum telemetry rates | Define per message after measuring what the UI, logging, and control diagnostics actually need.             |
 | Legacy bridge           | Implement only for ESP32 devices that must talk directly to the Linux link.                                 |
@@ -529,5 +530,6 @@ These choices do not change the architecture, but they must be resolved before c
 | **Version** | **Date**          | **Change**                                                                                              |
 |-------------|-------------------|---------------------------------------------------------------------------------------------------------|
 | 1.0         | 19 September 2026 | Initial complete design baseline for ESPin32 packet protocol version 2 over Pi to BeagleBone RNDIS TCP. |
+| 1.1         | 21 September 2026 | DRIVE_COMMAND implemented as an unacknowledged ~10 Hz EVENT bounded by `ttl_ms`; DRIVE_STATUS 0x0204 added; Pi local API on pi.sock (JSON lines); both peers publish /run/robot-link/status.json; Bone listens on the gadget address only; heartbeat timeout ends the session. |
 
 Future revisions must preserve this table and add a row describing every intentional requirement change. Implementation pull requests should cite requirement IDs from the definition of done matrix.

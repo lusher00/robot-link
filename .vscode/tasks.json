@@ -1,0 +1,145 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "link: deploy both",
+            "detail": "\u2303\u2325\u2318B \u2014 sync, install and restart: Bone first, then Pi",
+            "type": "shell",
+            "command": "tools/deploy.sh both install",
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "presentation": {
+                "reveal": "always",
+                "panel": "shared"
+            },
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "link: deploy bone",
+            "detail": "\u2303\u2325\u2318O \u2014 sync, install, restart robot-link-boned",
+            "type": "shell",
+            "command": "tools/deploy.sh bone install",
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "presentation": {
+                "reveal": "always",
+                "panel": "shared"
+            },
+            "group": "build",
+            "problemMatcher": []
+        },
+        {
+            "label": "link: deploy pi",
+            "detail": "\u2303\u2325\u2318P \u2014 sync, install, restart robot-linkd",
+            "type": "shell",
+            "command": "tools/deploy.sh pi install",
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "presentation": {
+                "reveal": "always",
+                "panel": "shared"
+            },
+            "group": "build",
+            "problemMatcher": []
+        },
+        {
+            "label": "link: sync both",
+            "detail": "\u2303\u2325\u2318S \u2014 rsync to both boards only; running services untouched",
+            "type": "shell",
+            "command": "tools/deploy.sh both sync",
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "presentation": {
+                "reveal": "always",
+                "panel": "shared"
+            },
+            "group": "build",
+            "problemMatcher": []
+        },
+        {
+            "label": "link: status",
+            "detail": "\u2303\u2325\u2318U \u2014 services and robot-linkctl status on both boards",
+            "type": "shell",
+            "command": "tools/deploy.sh both status",
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "presentation": {
+                "reveal": "always",
+                "panel": "shared"
+            },
+            "group": "build",
+            "problemMatcher": []
+        },
+        {
+            "label": "link: drive check (zero command)",
+            "detail": "\u2303\u2325\u2318D \u2014 Pi sends x=0 y=0 for 1 s; Bone shows it relayed. Zeros only, so safe with the gate open",
+            "type": "shell",
+            "command": "ssh -t pi5-0 'robot-linkctl --socket /run/robot-link/pi.sock drive 0 0 --for 1' && ssh -t boneblue-0 'sudo robot-linkctl --socket /run/robot-link/bone.sock status'",
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "presentation": {
+                "reveal": "always",
+                "panel": "shared"
+            },
+            "group": "build",
+            "problemMatcher": []
+        },
+        {
+            "label": "link: run tests (local)",
+            "detail": "\u2303\u2325\u2318T \u2014 unit tests on this Mac",
+            "type": "shell",
+            "command": "make test",
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "presentation": {
+                "reveal": "always",
+                "panel": "shared"
+            },
+            "group": "build",
+            "problemMatcher": []
+        },
+        {
+            "label": "link: run tests (on both boards)",
+            "detail": "\u2303\u2325\u2318\u21e7T \u2014 sync, then run the same tests on the Bone and the Pi",
+            "type": "shell",
+            "command": "tools/deploy.sh both test",
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "presentation": {
+                "reveal": "always",
+                "panel": "dedicated",
+                "focus": true,
+                "clear": true
+            },
+            "group": "build",
+            "problemMatcher": []
+        },
+        {
+            "label": "link: unclone boards",
+            "detail": "One-time: remove the stale ~/robot-link/.git on both boards (git lives on the Mac)",
+            "type": "shell",
+            "command": "tools/deploy.sh both unclone",
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "presentation": {
+                "reveal": "always",
+                "panel": "shared"
+            },
+            "group": "build",
+            "problemMatcher": []
+        }
+    ]
+}

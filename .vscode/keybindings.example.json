@@ -1,0 +1,28 @@
+// Copy these into your own keybindings.json, or run
+//   ./tools/install_keybindings.py --apply
+//
+// robot-link talks to both boards, so it gets its own modifier: ⌃⌥⌘.
+// hailo-tracker uses ⌃⌘ (Pi) and balance_bot ⌃⌥ (Bone); keybindings are
+// global, so the three projects must not share chords. Mnemonics carry over:
+// B = make it live, S = sync only, G = shell, J = journal, R = run, T = tests.
+// Plain letter = Bone (or both); ⇧ = the Pi version of the same thing.
+// O and P deploy one board: bOne, Pi.
+[
+    // ---------- deploy ----------
+    {"key": "ctrl+alt+cmd+b", "command": "workbench.action.tasks.runTask", "args": "link: deploy both"},
+    {"key": "ctrl+alt+cmd+o", "command": "workbench.action.tasks.runTask", "args": "link: deploy bone"},
+    {"key": "ctrl+alt+cmd+p", "command": "workbench.action.tasks.runTask", "args": "link: deploy pi"},
+    {"key": "ctrl+alt+cmd+s", "command": "workbench.action.tasks.runTask", "args": "link: sync both"},
+    // ---------- interactive terminals ----------
+    {"key": "ctrl+alt+cmd+g", "command": "workbench.action.terminal.newWithProfile", "args": {"profileName": "link: bone shell"}},
+    {"key": "ctrl+alt+cmd+shift+g", "command": "workbench.action.terminal.newWithProfile", "args": {"profileName": "link: pi shell"}},
+    {"key": "ctrl+alt+cmd+r", "command": "workbench.action.terminal.newWithProfile", "args": {"profileName": "link: bone run (foreground)"}},
+    {"key": "ctrl+alt+cmd+shift+r", "command": "workbench.action.terminal.newWithProfile", "args": {"profileName": "link: pi run (foreground)"}},
+    {"key": "ctrl+alt+cmd+j", "command": "workbench.action.terminal.newWithProfile", "args": {"profileName": "link: bone journal"}},
+    {"key": "ctrl+alt+cmd+shift+j", "command": "workbench.action.terminal.newWithProfile", "args": {"profileName": "link: pi journal"}},
+    // ---------- checks ----------
+    {"key": "ctrl+alt+cmd+u", "command": "workbench.action.tasks.runTask", "args": "link: status"},
+    {"key": "ctrl+alt+cmd+d", "command": "workbench.action.tasks.runTask", "args": "link: drive check (zero command)"},
+    {"key": "ctrl+alt+cmd+t", "command": "workbench.action.tasks.runTask", "args": "link: run tests (local)"},
+    {"key": "ctrl+alt+cmd+shift+t", "command": "workbench.action.tasks.runTask", "args": "link: run tests (on both boards)"}
+]

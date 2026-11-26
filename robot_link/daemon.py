@@ -22,11 +22,17 @@ class PiLink:
                                                 that never reads cannot fill
                                                 this socket and stall the link
       {"op":"status"}                           answered with one status line
+      {"op":"speak","text":"..","volume":80}     speak on the Pi's own speaker
+      {"op":"sound","name":"..","volume":80}     play a named sound from --sound-dir
+                                                 (volume 0..100 percent, optional)
+                                                both answered with one line; same
+                                                queue as requests from the Bone
     """
-    def __init__(self,args):
-        self.args=args; self.session=None
-        self.state={"connected":False,"bone_host":args.bone_host,"voltage":None}
+    def __init__(self,args,services=None):
+        self.args=args; self.session=None; self.services=services
+        self.state={"role":"pi","connected":False,"bone_host":args.bone_host,"voltage":None}
         self.last_drive=None; self.last_drive_at=None; self.drive_sent=0; self.drive_dropped=0
+        self.bone_control=None; self.bone_control_at=None
     @property
     def ready(self): return bool(self.session and self.session.ready)
     async def send_drive(self,cmd):
@@ -36,12 +42,32 @@ class PiLink:
         try: await session.send(Packet(MessageType.DRIVE_COMMAND,encode_drive(cmd),Flags.EVENT))
         except OSError: self.drive_dropped+=1; return False
         self.drive_sent+=1; return True
+    def handle_packet(self,packet):
+        """Link-level messages this daemon owns. True if consumed."""
+        if packet.message_type==MessageType.BATTERY_STATUS:
+            data=json.loads(packet.payload)
+            self.state["voltage"]=float(data["voltage"])
+            self.state["battery_sample_ns"]=data.get("sample_ns")
+            write_status(self.args.status_file if hasattr(self.args,"status_file") else None,self.state)
+            return True
+        if packet.message_type==MessageType.DRIVE_STATUS:
+            data=json.loads(packet.payload)
+            if isinstance(data,dict): self.bone_control=data; self.bone_control_at=time.monotonic()
+            return True
+        return False
+    def control(self,max_age_s=3.0):
+        """Whether balance_bot is applying our drive commands, or None if the
+        Bone has not said so recently (it reports at least once a second)."""
+        if self.bone_control is None or not self.ready: return None
+        if time.monotonic()-self.bone_control_at>max_age_s: return None
+        return self.bone_control
     def status(self):
         drive=None
         if self.last_drive is not None:
             drive=dict(self.last_drive,age_s=round(time.monotonic()-self.last_drive_at,3),
                        sent=self.drive_sent,dropped=self.drive_dropped)
-        return {"ok":True,"connected":self.ready,"voltage":self.state.get("voltage"),"drive":drive}
+        return {"ok":True,"connected":self.ready,"voltage":self.state.get("voltage"),"drive":drive,
+                "bone_control":self.control()}
     async def local_client(self,reader,writer):
         warned=False
         try:
@@ -54,6 +80,15 @@ class PiLink:
                         if not warned: LOG.warning("rejected local drive command: %s",exc); warned=True
                 elif op=="status":
                     writer.write(json.dumps(self.status()).encode()+b"\n"); await writer.drain()
+                elif op in ("speak","sound"):
+                    try:
+                        if self.services is None: raise ValueError("audio not available")
+                        self.services.enqueue(op,req.get("text") if op=="speak" else req.get("name"),
+                                              req.get("volume"))
+                        reply={"ok":True,"queued":op}
+                    except (ValueError,TypeError,asyncio.QueueFull) as exc:
+                        reply={"ok":False,"error":f"{op} rejected: {exc}"}
+                    writer.write(json.dumps(reply).encode()+b"\n"); await writer.drain()
                 else:
                     writer.write(b'{"ok":false,"error":"unknown operation"}\n'); await writer.drain()
         except (ConnectionError,ValueError): pass
@@ -78,16 +113,11 @@ class PiLink:
 async def run(args):
     services=PiServices(args.dry_run,args.sound_dir,args.alsa_device,args.tts_command,args.shutdown_delay)
     await services.start(); delay=.25
-    link=PiLink(args); state=link.state
+    link=PiLink(args,services); state=link.state
     write_status(args.status_file,state)
     local=await link.start_local()
     async def handle(packet,session):
-        if packet.message_type==MessageType.BATTERY_STATUS:
-            data=json.loads(packet.payload)
-            state["voltage"]=float(data["voltage"])
-            state["battery_sample_ns"]=data.get("sample_ns")
-            write_status(args.status_file,state)
-            return
+        if link.handle_packet(packet): return
         await services.handle(packet,session)
     try:
         while True:
@@ -96,7 +126,7 @@ async def run(args):
                 reader,writer=await asyncio.wait_for(asyncio.open_connection(args.bone_host,args.bone_port),3)
                 delay=.25; LOG.info("connected to BeagleBone")
                 state["connected"]=True; write_status(args.status_file,state)
-                session=Session(reader,writer,2,handle); link.session=session
+                session=Session(reader,writer,2,handle); link.session=session; link.bone_control=None
                 try: await session.run()
                 finally:
                     link.session=None

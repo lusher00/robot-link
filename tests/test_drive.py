@@ -1,6 +1,6 @@
 import asyncio, json, math, os, tempfile, time, unittest
 from types import SimpleNamespace
-from robot_link.bone_daemon import BoneDaemon
+from robot_link.bone_daemon import BalanceBotClient, BoneDaemon
 from robot_link.daemon import PiLink
 from robot_link.drive import parse_drive
 from robot_link.protocol import Flags, MessageType, Packet
@@ -18,7 +18,9 @@ class FakeBalanceBot:
     async def client(self,reader,writer):
         self.writers.append(writer)
         async def spew():
-            while True: writer.write(b'{"telemetry":1}\n'*50); await asyncio.sleep(.005)
+            while True:
+                writer.write(b'{"type":"telemetry","pi_drive":{"gate":true,"state":"applying","applying":true},"system":{"x":1}}\n'*50)
+                await asyncio.sleep(.005)
         task=asyncio.create_task(spew())
         try:
             while line:=await reader.readline(): self.lines.append(json.loads(line)); self.got.set()
@@ -82,18 +84,35 @@ class BoneRelayTest(unittest.IsolatedAsyncioTestCase):
             finally:
                 await daemon.balance.close(); await bb.close()
 
+class TelemetryScanTest(unittest.TestCase):
+    def test_newest_pi_drive_wins_and_split_objects_wait(self):
+        c=BalanceBotClient("/nonexistent")
+        c._scan(b'{"pi_drive":{"gate":false,"state":"gate closed","applying":false}}\n'
+                b'{"pi_drive":{"gate":true,"state":"applying","applying":true}}\n')
+        self.assertEqual(c.pi_drive["state"],"applying")
+        c._scan(b'{"pi_drive":{"gate":true,"state":"sti')     # cut mid-object
+        self.assertEqual(c.pi_drive["state"],"applying")      # unchanged, not garbage
+        c._scan(b'{"pi_drive":{"gate":true,"state":"stick","applying":false}}')
+        self.assertEqual(c.pi_drive["state"],"stick")
+    def test_down_when_not_connected(self):
+        self.assertEqual(BalanceBotClient("/nonexistent").pi_drive_status()["state"],"balance_bot down")
+
 class EndToEndTest(unittest.IsolatedAsyncioTestCase):
     async def test_pi_socket_to_balance_bot(self):
         with tempfile.TemporaryDirectory() as tmp:
             bb=FakeBalanceBot(os.path.join(tmp,"bb.sock")); await bb.start()
-            bone=BoneDaemon(bone_args(bb.path))
+            bone_status=os.path.join(tmp,"bone-status.json")
+            bone=BoneDaemon(SimpleNamespace(balance_socket=bb.path,status_file=bone_status))
             server=await asyncio.start_server(bone.connected,"127.0.0.1",0)
             port=server.sockets[0].getsockname()[1]
             link=PiLink(pi_args(os.path.join(tmp,"pi.sock"))); local=await link.start_local()
             r,w=await asyncio.open_connection("127.0.0.1",port)
-            async def nothing(packet,session): pass
-            session=Session(r,w,2,nothing); link.session=session
+            async def pi_handler(packet,session): link.handle_packet(packet)
+            session=Session(r,w,2,pi_handler); link.session=session
             run=asyncio.create_task(session.run())
+            bone.balance.retry_s=.05
+            background=[asyncio.create_task(bone.balance.maintain()),
+                        asyncio.create_task(bone.drive_status_loop(period_s=.02))]
             try:
                 for _ in range(100):
                     if session.ready and bone.session and bone.session.ready: break
@@ -102,6 +121,22 @@ class EndToEndTest(unittest.IsolatedAsyncioTestCase):
                 cw.write(b'{"op":"drive","x":-0.3,"y":0.4,"ttl_ms":300}\n'); await cw.drain()
                 await asyncio.wait_for(bb.got.wait(),2); cw.close()
                 self.assertEqual(bb.lines[0],{"type":"drive","x":-0.3,"y":0.4,"ttl_ms":300})
+                # balance_bot's telemetry says it is applying: the Pi must hear it.
+                for _ in range(200):
+                    if (link.status()["bone_control"] or {}).get("applying"): break
+                    await asyncio.sleep(.01)
+                self.assertEqual(link.status()["bone_control"],
+                                 {"state":"applying","gate":True,"applying":True})
+                with open(bone_status) as f: st=json.load(f)
+                self.assertTrue(st["connected"]); self.assertEqual(st["role"],"bone")
+                self.assertEqual(st["pi_host"],"127.0.0.1")
             finally:
+                for t in background: t.cancel()
+                await asyncio.gather(*background,return_exceptions=True)
                 run.cancel(); await asyncio.gather(run,return_exceptions=True)
+                for _ in range(100):
+                    with open(bone_status) as f:
+                        if not json.load(f)["connected"]: break
+                    await asyncio.sleep(.01)
+                with open(bone_status) as f: self.assertFalse(json.load(f)["connected"])
                 local.close(); server.close(); await bone.balance.close(); await bb.close()

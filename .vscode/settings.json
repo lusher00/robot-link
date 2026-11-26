@@ -1,0 +1,28 @@
+{
+    "files.associations": {
+        "*.env.example": "properties",
+        "*.service": "ini"
+    },
+    "terminal.integrated.defaultProfile.osx": "bash",
+
+    // Same tests as `make test`, in the Testing sidebar.
+    "python.testing.unittestEnabled": true,
+    "python.testing.pytestEnabled": false,
+    "python.testing.unittestArgs": ["-v", "-s", "./tests", "-p", "test_*.py"],
+
+    "files.exclude": {
+        "**/__pycache__": true,
+        "**/*.pyc": true,
+        "**/*.egg-info": true,
+        "build": true
+    },
+    "search.exclude": {
+        "**/__pycache__": true,
+        "build": true
+    }
+
+    // Terminal profiles ("link: bone shell", "link: pi journal", ...) are NOT
+    // here on purpose: VS Code ignores terminal.integrated.profiles.* from
+    // workspace settings. They live in USER settings; see
+    // .vscode/settings.example.json and tools/install_keybindings.py.
+}

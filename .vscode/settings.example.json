@@ -1,0 +1,80 @@
+// Terminal profiles cannot be loaded from workspace settings: VS Code
+// ignores terminal.integrated.profiles.* from .vscode/settings.json,
+// because a cloned repo could otherwise run arbitrary commands the
+// moment you opened a terminal. They have to live in USER settings.
+//
+// You do not need to copy this by hand:
+//     ./tools/install_keybindings.py            # dry run
+//     ./tools/install_keybindings.py --apply    # install
+//
+// "run (foreground)" stops the service, runs the installed daemon with its
+// /etc/default environment and -v, and restarts the service when you leave,
+// Ctrl-C included.
+{
+    "terminal.integrated.profiles.osx": {
+        "bash": {
+            "path": "bash",
+            "icon": "terminal-bash"
+        },
+        "link: bone shell": {
+            "path": "ssh",
+            "args": [
+                "-t",
+                "boneblue-0",
+                "cd ~/robot-link && exec $SHELL -l"
+            ],
+            "icon": "circuit-board",
+            "color": "terminal.ansiGreen"
+        },
+        "link: pi shell": {
+            "path": "ssh",
+            "args": [
+                "-t",
+                "pi5-0",
+                "cd ~/robot-link && exec $SHELL -l"
+            ],
+            "icon": "circuit-board",
+            "color": "terminal.ansiMagenta"
+        },
+        "link: bone journal": {
+            "path": "ssh",
+            "args": [
+                "-t",
+                "boneblue-0",
+                "journalctl -u robot-link-boned -f -n 100"
+            ],
+            "icon": "output",
+            "color": "terminal.ansiBlue"
+        },
+        "link: pi journal": {
+            "path": "ssh",
+            "args": [
+                "-t",
+                "pi5-0",
+                "journalctl -u robot-linkd -f -n 100"
+            ],
+            "icon": "output",
+            "color": "terminal.ansiCyan"
+        },
+        "link: bone run (foreground)": {
+            "path": "ssh",
+            "args": [
+                "-t",
+                "boneblue-0",
+                "trap true INT; sudo systemctl stop robot-link-boned; sudo bash -c 'set -a; [ -f /etc/default/robot-link-bone ] && . /etc/default/robot-link-bone; set +a; exec /usr/local/bin/robot-link-boned -v'; sudo systemctl start robot-link-boned && echo robot-link-boned restarted"
+            ],
+            "icon": "rocket",
+            "color": "terminal.ansiYellow"
+        },
+        "link: pi run (foreground)": {
+            "path": "ssh",
+            "args": [
+                "-t",
+                "pi5-0",
+                "trap true INT; sudo systemctl stop robot-linkd; sudo bash -c 'set -a; [ -f /etc/default/robot-link ] && . /etc/default/robot-link; set +a; exec /usr/local/bin/robot-linkd -v'; sudo systemctl start robot-linkd && echo robot-linkd restarted"
+            ],
+            "icon": "rocket",
+            "color": "terminal.ansiYellow"
+        }
+    }
+}
